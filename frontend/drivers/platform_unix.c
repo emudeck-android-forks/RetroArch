@@ -158,6 +158,7 @@ static char android_code_prefix[NAME_MAX_LENGTH];
 /* <dataDir>/cores, whatever DATADIR says */
 static char android_cores_dir[PATH_MAX_LENGTH];
 static char android_config_path[PATH_MAX_LENGTH];
+char *android_cores_to_install = NULL;
 /* Set in android_app_create on the UI thread, so the
  * permissionsResolved upcall can reach the app state before the
  * native thread has published g_android. */
@@ -3217,6 +3218,21 @@ static void frontend_unix_get_env(int *argc,
          args->config_path = android_config_path;
    }
 
+#if !defined(ANDROID_PLAY_DELIVERY)
+   /* Cores Bulk install - Android APK only */
+   CALL_OBJ_METHOD_PARAM(env, jstr, obj, android_app->getStringExtra,
+         (*env)->NewStringUTF(env, "INSTALL_CORES"));
+
+   if (android_app->getStringExtra && jstr)
+   {
+      const char *argv = (*env)->GetStringUTFChars(env, jstr, 0);
+
+      if (argv)
+         android_cores_to_install = strdup(argv);
+      (*env)->ReleaseStringUTFChars(env, jstr, argv);
+   }
+#endif
+
 #ifdef HAVE_VULKAN_CUSTOM_DRIVER
    /* Safe mode, from the "Safe start" launcher shortcut. */
    CALL_OBJ_METHOD_PARAM(env, jstr, obj, android_app->getStringExtra,
@@ -4905,7 +4921,7 @@ void android_apply_device_defaults(settings_t *settings)
 }
 #endif /* ANDROID */
 
-/* To free change_data, call the function again with a NULL 
+/* To free change_data, call the function again with a NULL
  * string_list while providing change_data again */
 void android_app_set_window_settings(bool notch_write_over,
       bool auto_mouse_grab)

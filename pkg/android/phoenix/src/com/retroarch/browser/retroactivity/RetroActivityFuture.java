@@ -73,8 +73,10 @@ public final class RetroActivityFuture extends RetroActivityCamera {
     // old intent back; drop it before super.onCreate starts the native thread.
     // A recreate in this process stays safe: native code latches it.
     if (savedInstanceState != null
-        || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0)
+        || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
       getIntent().removeExtra("VULKAN_DRIVER");
+      getIntent().removeExtra("INSTALL_CORES");
+    }
 
     super.onCreate(savedInstanceState);
     

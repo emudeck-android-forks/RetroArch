@@ -285,6 +285,7 @@ typedef struct update_installed_cores_handle
 {
    char *path_dir_libretro;
    char *path_dir_core_assets;
+   struct string_list *requested;
    core_updater_list_t* core_list;
    core_crc_cache_t crc_cache;
    /* Completion of the child list fetch / core download this task
@@ -2964,6 +2965,7 @@ static void free_update_installed_cores_handle(
    core_updater_trust_release(update_installed_handle->trust);
 #endif
 
+   string_list_free(update_installed_handle->requested);
    free(update_installed_handle);
    update_installed_handle = NULL;
 }
@@ -2979,12 +2981,15 @@ static void task_update_installed_cores_scan(retro_task_t *task,
       update_installed_cores_handle_t *handle)
 {
    nbio_budget_t budget;
+   /* Are we bulk-installing or updating cores? */
+   bool cores_bulk_install = (handle->requested != NULL);
 
    task_nbio_slice_open(&budget);
 
    for (;;)
    {
       const core_updater_list_entry_t *list_entry = NULL;
+      bool valid_core                             = false;
 
       if (handle->status == UPDATE_INSTALLED_CORES_ITERATE)
       {
@@ -2997,9 +3002,18 @@ static void task_update_installed_cores_scan(retro_task_t *task,
          if (!task_nbio_slice_within_budget(&budget, 0, 0))
             break;
 
-         if (     core_updater_list_get_index(handle->core_list,
-                     handle->list_index, &list_entry)
-               && path_is_valid(list_entry->local_core_path))
+         if (core_updater_list_get_index(handle->core_list,
+                  handle->list_index, &list_entry))
+         {
+            if (cores_bulk_install)
+               /* Is this buildbot core one of the requested ones? */
+               valid_core = string_list_find_elem(handle->requested,
+                     path_basename(list_entry->local_core_path)) != 0;
+            else
+               valid_core = path_is_valid(list_entry->local_core_path);
+         }
+
+         if (valid_core)
          {
             size_t _len;
             char task_title[128];
@@ -3203,9 +3217,13 @@ static void task_update_installed_cores_handler(retro_task_t *task)
          if ((update_installed_handle->list_done =
                   core_updater_sub_task_done_new(task->ident)))
          {
+            bool cores_bulk_install =
+                  (update_installed_handle->requested != NULL);
+
             if (!task_push_get_core_updater_list_captured(
                      update_installed_handle->core_list,
-                     true, false, true, update_installed_handle->list_done,
+                     true, false, !cores_bulk_install,
+                     update_installed_handle->list_done,
                      update_installed_handle->dir_libretro,
                      update_installed_handle->path_libretro_info,
                      update_installed_handle->network_buildbot_url))
@@ -3377,7 +3395,8 @@ static bool task_update_installed_cores_finder(retro_task_t *task, void *user_da
    return false;
 }
 
-void task_push_update_installed_cores(
+/* Installs or updates cores depending of the cores arg */
+static void task_push_install_or_update_cores(const char *cores,
       bool auto_backup, size_t auto_backup_history_size,
       const char *path_dir_libretro,
       const char *path_dir_core_assets)
@@ -3398,6 +3417,10 @@ void task_push_update_installed_cores(
    /* Sanity check */
    if (  !update_installed_handle
        || (!path_dir_libretro || !*path_dir_libretro))
+      goto error;
+
+   if (cores && !(update_installed_handle->requested =
+            string_split(cores, ", ")))
       goto error;
 
 #ifdef HAVE_CORE_SIGNATURES
@@ -3486,6 +3509,26 @@ error:
    /* Clean up handle */
    if (update_installed_handle)
       free_update_installed_cores_handle(update_installed_handle);
+}
+
+/* Wrapper function to task_push_install_or_update_cores, so we can add a new argument to the function */
+void task_push_update_installed_cores(
+      bool auto_backup, size_t auto_backup_history_size,
+      const char *path_dir_libretro,
+      const char *path_dir_core_assets)
+{
+   task_push_install_or_update_cores(NULL, auto_backup,
+         auto_backup_history_size, path_dir_libretro, path_dir_core_assets);
+}
+
+/* Installs buildbot cores defined in @cores */
+void task_push_bulk_install_cores(const char *cores,
+      bool auto_backup, size_t auto_backup_history_size,
+      const char *path_dir_libretro,
+      const char *path_dir_core_assets)
+{
+   task_push_install_or_update_cores(cores, auto_backup,
+         auto_backup_history_size, path_dir_libretro, path_dir_core_assets);
 }
 
 #if defined(ANDROID)

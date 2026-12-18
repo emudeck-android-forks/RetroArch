@@ -606,6 +606,8 @@ bool android_core_path_resolve(const char *path, char *s, size_t len);
  * NULL when it couldn't be read */
 const char *android_app_cores_dir(void);
 
+extern char *android_cores_to_install;
+
 bool is_screen_reader_enabled(void);
 
 /* Pushes the live values of the window-affecting settings to the

@@ -10801,6 +10801,21 @@ bool retroarch_main_init_drivers(bool staged,
    }
 #endif
 
+/* Cores Bulk install - Android APK only */
+#if defined(ANDROID) && !defined(ANDROID_PLAY_DELIVERY)
+   if (android_cores_to_install)
+   {
+      command_event(CMD_EVENT_NETWORK_INIT, NULL);
+      task_push_bulk_install_cores(android_cores_to_install,
+            settings->bools.core_updater_auto_backup,
+            settings->uints.core_updater_auto_backup_history_size,
+            settings->paths.directory_libretro,
+            settings->paths.directory_core_assets);
+      free(android_cores_to_install);
+      android_cores_to_install = NULL;
+   }
+#endif
+
    rarch_st.flags &= ~RARCH_FLAGS_INIT_IN_PROGRESS;
    return true;
 }
